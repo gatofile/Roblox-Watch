@@ -1,0 +1,74 @@
+name: Sign Roblox Watch release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release tag (leave blank to verify the signing key)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: robloxwatch-release-signing
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EXPECTED_CERT: 3c2709661963a890ac52fe8d2c6b5d47e81d53966360c8cb6c03bbeadf6ce0dd
+    steps:
+      - name: Validate unsigned draft asset
+        if: inputs.tag != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          sdk_tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$sdk_tools/apksigner" ]]; then
+            sdkmanager "build-tools;35.0.0" > /dev/null
+          fi
+          echo "$sdk_tools" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" --pattern 'Roblox-Watch-unsigned.apk'
+          badging=$("$sdk_tools/aapt2" dump badging Roblox-Watch-unsigned.apk)
+          package_line=${badging%%$'\n'*}
+          [[ "$package_line" == "package: name='com.robloxwatch.alert'"* ]]
+          [[ "$package_line" == *"versionName='${TAG#v}'"* ]]
+          "$sdk_tools/zipalign" -f -P 16 4 Roblox-Watch-unsigned.apk aligned.apk
+      - name: Verify the original signing key and sign the APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ROBLOXWATCH_RELEASE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ROBLOXWATCH_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f -- release.p12' EXIT
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > release.p12
+          cert=$(keytool -exportcert -alias roblox-watch -keystore release.p12 \
+            -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f1)
+          test "$cert" = "$EXPECTED_CERT"
+          if [[ -z "$TAG" ]]; then exit 0; fi
+          apksigner sign --ks release.p12 --ks-key-alias roblox-watch \
+            --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out Roblox-Watch.apk aligned.apk
+          signed_cert=$(apksigner verify --print-certs Roblox-Watch.apk | awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')
+          test "$signed_cert" = "$EXPECTED_CERT"
+      - name: Attach signed APK to draft
+        if: inputs.tag != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          cd "$RUNNER_TEMP"
+          gh release upload "$TAG" Roblox-Watch.apk --clobber
+          gh release delete-asset "$TAG" Roblox-Watch-unsigned.apk --yes

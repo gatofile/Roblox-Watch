@@ -24,3 +24,16 @@ Open the repository folder in Android Studio and use JDK 17 and Android SDK
 `gradle :app:assembleDebug` from the repository root.
 The debug build uses Android's debug signing key. Updating an existing
 installation requires an APK signed with the same key as that installation.
+
+## Sign a GitHub release
+
+Increase `versionCode` and update `versionName` in `app/build.gradle`.
+Build the unsigned release with `gradle :app:assembleRelease`. Create a
+draft GitHub release with a matching tag such as `v1.2`, and upload the
+build as `Roblox-Watch-unsigned.apk`.
+
+Run **Sign Roblox Watch release** from GitHub Actions on `main` and enter
+the draft tag. The workflow uses the original Roblox Watch signing key in
+GitHub Actions secrets and attaches `Roblox-Watch.apk`. Publish the draft
+after checking the signed asset. Run the workflow with the tag blank to
+verify the saved key against the original release certificate.
