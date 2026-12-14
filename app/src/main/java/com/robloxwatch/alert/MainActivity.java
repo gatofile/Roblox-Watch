@@ -43,6 +43,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private AudioManager audio;
     private EditText username;
+    private TextView loginStatus;
     private TextView status;
     private TextView checked;
     private TextView start;
@@ -87,6 +88,19 @@ public final class MainActivity extends Activity {
         content.addView(title);
         TextView description = label("Disconnect alerts for your Roblox account", 16, MUTED, false);
         add(content, description, 4);
+        LinearLayout authPanel = panel();
+        add(content, authPanel, 16);
+        loginStatus = label("Roblox account not connected", 15, MUTED, false);
+        authPanel.addView(loginStatus);
+        add(authPanel, button("Sign in with Roblox", true, () ->
+                startActivity(new Intent(this, LoginActivity.class))), 10);
+        add(authPanel, button("Sign out", false, () -> {
+            send(WatchService.STOP);
+            SessionStore.clear(this);
+            prefs.edit().remove("signed_in_user_id").remove("signed_in_username")
+                    .remove("user_id").putString("status", "Roblox account disconnected").apply();
+            renderState();
+        }), 8);
 
         LinearLayout statusPanel = panel();
         add(content, statusPanel, 22);
@@ -162,6 +176,17 @@ public final class MainActivity extends Activity {
     private void toggleMonitoring() {
         if (prefs.getBoolean("watching", false)) {
             send(WatchService.STOP);
+            return;
+        }
+        try {
+            if (SessionStore.get(this) == null) {
+                Toast.makeText(this, "Sign in with Roblox first.", Toast.LENGTH_LONG).show();
+                startActivity(new Intent(this, LoginActivity.class));
+                return;
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "Roblox sign-in needs to be refreshed.", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(this, LoginActivity.class));
             return;
         }
         String value = username.getText().toString().trim();
@@ -273,6 +298,8 @@ public final class MainActivity extends Activity {
         boolean ringing = prefs.getBoolean("ringing", false);
         boolean testAlarm = prefs.getBoolean("test_alarm", false);
         String current = prefs.getString("status", "Monitoring off");
+        String signedIn = prefs.getString("signed_in_username", null);
+        loginStatus.setText(signedIn == null ? "Roblox account not connected" : "Connected as @" + signedIn);
         status.setText(ringing ? (testAlarm ? "Test alarm is ringing" : "Roblox disconnected") : current);
         status.setTextColor(ringing ? WARNING : MINT);
         long when = prefs.getLong("last_check", 0);
