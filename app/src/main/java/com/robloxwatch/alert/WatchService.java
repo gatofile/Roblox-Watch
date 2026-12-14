@@ -151,35 +151,22 @@ public final class WatchService extends Service {
                             }
                         });
                     }
-                    int presence = PresenceApi.check(id);
+                    int presence = PresenceApi.check(WatchService.this, id);
                     main.post(() -> onPresence(run, presence));
                 } catch (IOException | JSONException error) {
-                    String detail = error.getMessage() == null ? "Unknown network error" : error.getMessage();
-                    main.post(() -> onApiError(run, detail));
+                    String message = error.getMessage() == null ? "Roblox request failed." : error.getMessage();
+                    main.post(() -> {
+                        if (message.toLowerCase().contains("sign in") || message.contains("HTTP 401")
+                                || message.contains("HTTP 403") || message.contains("session")) {
+                            stopWatching();
+                            prefs.edit().putString("status", message).apply();
+                        } else {
+                            onPresence(run, WatchState.UNKNOWN);
+                        }
+                    });
                 }
             }
         }, 0, INTERVAL_SECONDS, TimeUnit.SECONDS);
-    }
-
-    private void onApiError(int run, String detail) {
-        if (!watching || generation != run) return;
-        boolean authRequired = detail.contains("HTTP 401");
-        String status = authRequired
-                ? "Roblox requires authentication (HTTP 401). Monitoring stopped."
-                : "Roblox check failed: " + detail;
-        prefs.edit().putBoolean("watching", false)
-                .putString("status", status)
-                .putLong("last_check", System.currentTimeMillis())
-                .apply();
-        if (authRequired) {
-            watching = false;
-            generation++;
-            releasePolling();
-            removeNotification();
-            stopSelf();
-        } else {
-            refreshNotification();
-        }
     }
 
     private void onPresence(int run, int presence) {
