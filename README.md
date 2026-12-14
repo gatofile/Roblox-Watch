@@ -2,7 +2,7 @@
 
 Roblox Watch is an Android app that monitors a Roblox player's presence and alerts you when Roblox reports that the player leaves a game.
 
-## Version 1.2 — account sign-in
+## Version 1.2.1 — version label\n\nVersion 1.2.1 adds a version label at the bottom of the app screen so users can easily identify which version is installed. It also includes the account sign-in and monitoring improvements introduced in version 1.2.
 
 Starting with version 1.2, Roblox requires authentication for the Presence API. Roblox Watch therefore asks each user to sign in to Roblox inside the app before monitoring.
 
