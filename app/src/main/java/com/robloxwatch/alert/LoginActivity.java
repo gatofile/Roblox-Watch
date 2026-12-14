@@ -18,7 +18,7 @@ public final class LoginActivity extends Activity {
  }
  private void connect(){
   if(verifying)return; String all=CookieManager.getInstance().getCookie("https://www.roblox.com"); String cookie=null;
-  if(all!=null)for(String p:all.split(";")){String t=p.trim();if(t.startsWith(".ROBLOSECURITY=")){cookie=t.substring(14);break;}}
+  if(all!=null)for(String p:all.split(";")){String t=p.trim();if(t.startsWith(".ROBLOSECURITY=")){cookie=t.substring(".ROBLOSECURITY=".length());break;}}
   if(cookie==null||cookie.isEmpty()){Toast.makeText(this,"Sign in to Roblox first.",Toast.LENGTH_LONG).show();return;}
   final String session=cookie; verifying=true; connect.setEnabled(false);
   new Thread(()->{try{
