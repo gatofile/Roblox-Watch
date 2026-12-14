@@ -26,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.CookieManager;
 
 import java.text.DateFormat;
 import java.util.Date;
@@ -97,6 +98,8 @@ public final class MainActivity extends Activity {
         add(authPanel, button("Sign out", false, () -> {
             send(WatchService.STOP);
             SessionStore.clear(this);
+            CookieManager.getInstance().removeAllCookies(null);
+            CookieManager.getInstance().flush();
             prefs.edit().remove("signed_in_user_id").remove("signed_in_username")
                     .remove("user_id").putString("status", "Roblox account disconnected").apply();
             renderState();
