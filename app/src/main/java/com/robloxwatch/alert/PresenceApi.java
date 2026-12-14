@@ -32,7 +32,7 @@ final class PresenceApi {
     }
 
     static int check(Context context, long id) throws IOException, JSONException {
-        String cookie = SessionStore.get(context);
+        String cookie; try { cookie = SessionStore.get(context); } catch (Exception e) { throw new IOException("Could not read saved Roblox session.", e); }
         if (cookie == null || cookie.isEmpty()) throw new IOException("Sign in to Roblox again.");
         JSONObject body = new JSONObject().put("userIds", new JSONArray().put(id));
         JSONArray result = post(cookie, "https://presence.roblox.com/v1/presence/users", body)
@@ -45,7 +45,7 @@ final class PresenceApi {
     }
 
     static Account authenticatedUser(Context context) throws IOException, JSONException {
-        String cookie = SessionStore.get(context);
+        String cookie; try { cookie = SessionStore.get(context); } catch (Exception e) { throw new IOException("Could not read saved Roblox session.", e); }
         if (cookie == null || cookie.isEmpty()) throw new IOException("No Roblox session.");
         HttpURLConnection connection = (HttpURLConnection) new URL(
                 "https://users.roblox.com/v1/users/authenticated").openConnection();
