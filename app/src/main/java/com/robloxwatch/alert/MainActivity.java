@@ -172,6 +172,10 @@ public final class MainActivity extends Activity {
         batteryHelp = label("", 14, MUTED, false);
         add(batteryPanel, batteryHelp, 6);
         add(batteryPanel, button("Open battery settings", false, this::openBattery), 12);
+
+        TextView versionFooter = label("Version 1.2.1", 12, MUTED, false);
+        versionFooter.setGravity(Gravity.CENTER);
+        add(content, versionFooter, 22);
         content.requestFocus();
         renderState();
     }
