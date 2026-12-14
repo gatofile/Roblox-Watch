@@ -151,10 +151,19 @@ public final class WatchService extends Service {
                             }
                         });
                     }
-                    int presence = PresenceApi.check(id);
+                    int presence = PresenceApi.check(WatchService.this, id);
                     main.post(() -> onPresence(run, presence));
                 } catch (IOException | JSONException error) {
-                    main.post(() -> onPresence(run, WatchState.UNKNOWN));
+                    String message = error.getMessage() == null ? "Roblox request failed." : error.getMessage();
+                    main.post(() -> {
+                        if (message.toLowerCase().contains("sign in") || message.contains("HTTP 401")
+                                || message.contains("HTTP 403") || message.contains("session")) {
+                            stopWatching();
+                            prefs.edit().putString("status", message).apply();
+                        } else {
+                            onPresence(run, WatchState.UNKNOWN);
+                        }
+                    });
                 }
             }
         }, 0, INTERVAL_SECONDS, TimeUnit.SECONDS);
