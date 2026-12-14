@@ -60,7 +60,12 @@ final class PresenceApi {
             try (OutputStream stream = connection.getOutputStream()) {
                 stream.write(request);
             }
-            if (connection.getResponseCode() != 200) throw new IOException("Roblox unavailable");
+            int responseCode = connection.getResponseCode();
+            if (responseCode != 200) {
+                throw new IOException("Roblox returned HTTP " + responseCode
+                        + (responseCode == 401 ? " (authentication required)." :
+                           responseCode == 403 ? " (request forbidden)." : "."));
+            }
             try (InputStream stream = connection.getInputStream();
                  ByteArrayOutputStream response = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
