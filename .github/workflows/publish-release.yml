@@ -1,0 +1,115 @@
+name: Publish signed Roblox Watch release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/build.gradle'
+      - 'README.md'
+      - '.github/workflows/publish-release.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: robloxwatch-publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      EXPECTED_CERT: 3c2709661963a890ac52fe8d2c6b5d47e81d53966360c8cb6c03bbeadf6ce0dd
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build unsigned release APK
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite it." >&2
+            exit 1
+          fi
+          gradle --no-daemon :app:assembleRelease
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$APK"
+          mkdir -p "$RUNNER_TEMP/robloxwatch"
+          cp "$APK" "$RUNNER_TEMP/robloxwatch/Roblox-Watch-unsigned.apk"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create draft release
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ## Roblox Watch $VERSION
+
+          - Added individual Roblox sign-in on each device.
+          - Authenticated requests to Roblox's Presence API.
+          - Encrypted local session storage using Android Keystore.
+          - Added sign-out and clearer authentication error handling.
+
+          Each user must connect their own Roblox account. Never share your Roblox session cookie.
+          EOF
+          gh release create "$TAG" "$RUNNER_TEMP/robloxwatch/Roblox-Watch-unsigned.apk" \
+            --draft --title "Roblox Watch $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" --target "$GITHUB_SHA"
+
+      - name: Verify original signing key and sign APK
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ROBLOXWATCH_RELEASE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ROBLOXWATCH_RELEASE_KEYSTORE_PASSWORD }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/robloxwatch"
+          trap 'rm -f -- release.p12' EXIT
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > release.p12
+          cert=$(keytool -exportcert -alias roblox-watch -keystore release.p12 \
+            -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f1)
+          test "$cert" = "$EXPECTED_CERT"
+          sdk_tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk_tools/zipalign" -f -P 16 4 Roblox-Watch-unsigned.apk aligned.apk
+          "$sdk_tools/apksigner" sign --ks release.p12 --ks-key-alias roblox-watch \
+            --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out Roblox-Watch.apk aligned.apk
+          signed_cert=$("$sdk_tools/apksigner" verify --print-certs Roblox-Watch.apk | \
+            awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')
+          test "$signed_cert" = "$EXPECTED_CERT"
+          gh release upload "$TAG" Roblox-Watch.apk --clobber
+          gh release delete-asset "$TAG" Roblox-Watch-unsigned.apk --yes
+          gh release edit "$TAG" --draft=false --latest
