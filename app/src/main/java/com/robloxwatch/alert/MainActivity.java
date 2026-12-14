@@ -280,6 +280,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (username != null && username.getText().length() == 0) {
+            String signedInName = prefs.getString("signed_in_username", "");
+            if (!signedInName.isEmpty()) username.setText(signedInName);
+        }
         refreshVolume();
         renderState();
         if (prefs.getBoolean("watching", false) && !WatchService.serviceAlive
