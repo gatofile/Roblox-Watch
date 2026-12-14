@@ -154,10 +154,32 @@ public final class WatchService extends Service {
                     int presence = PresenceApi.check(id);
                     main.post(() -> onPresence(run, presence));
                 } catch (IOException | JSONException error) {
-                    main.post(() -> onPresence(run, WatchState.UNKNOWN));
+                    String detail = error.getMessage() == null ? "Unknown network error" : error.getMessage();
+                    main.post(() -> onApiError(run, detail));
                 }
             }
         }, 0, INTERVAL_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private void onApiError(int run, String detail) {
+        if (!watching || generation != run) return;
+        boolean authRequired = detail.contains("HTTP 401");
+        String status = authRequired
+                ? "Roblox requires authentication (HTTP 401). Monitoring stopped."
+                : "Roblox check failed: " + detail;
+        prefs.edit().putBoolean("watching", false)
+                .putString("status", status)
+                .putLong("last_check", System.currentTimeMillis())
+                .apply();
+        if (authRequired) {
+            watching = false;
+            generation++;
+            releasePolling();
+            removeNotification();
+            stopSelf();
+        } else {
+            refreshNotification();
+        }
     }
 
     private void onPresence(int run, int presence) {
